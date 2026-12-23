@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>수율표 변환기</title>
+<meta name="claude:search" content="공정별 불량 엑셀 파일을 올리면 공정명, 불량명, 불량 수량을 찾아 수율표와 불량 순위표로 정리하는 웹 툴. 인식 결과를 화면에서 고치고 엑셀로 내려받는다. 초록과 분홍 색면의 한국어 도구 화면. Yield report converter, defect ranking tool.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#04140d);--ink:light-dark(#0a0f0c,#eef7f2);--mut:light-dark(#4d5a53,#a5b8ae);--line:light-dark(#cfd8d3,#2a4338);--em:light-dark(#00a86b,#00744a);--on:light-dark(#04140d,#fff);--pink:light-dark(#ffd6e0,#4a2230);--field:light-dark(#fff,#0b2118);--bad:light-dark(#b3123b,#ff9db4)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR","Malgun Gothic",sans-serif;overflow-x:clip;word-break:keep-all}
+h1,h2{margin:0;font-weight:800;line-height:1.15}h1{font-size:clamp(32px,4.6vw,48px)}h2{font-size:24px}p{margin:0}
+button,select,input{font:inherit;color:inherit}
+button,select{min-height:44px;border:1.5px solid var(--ink);background:var(--field);padding:0 14px;border-radius:4px;cursor:pointer}
+input{min-height:40px;border:1px solid var(--line);background:var(--field);border-radius:4px;padding:0 8px;width:100%}
+input[type=checkbox]{width:20px;min-height:20px;accent-color:var(--em)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--em);outline-offset:2px}
+.n{text-align:right;font-variant-numeric:tabular-nums}.mut{color:var(--mut);font-size:14px}.bad{color:var(--bad);font-weight:700}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.top{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+.top>*{padding:clamp(22px,3.4vw,44px) max(3.4vw,16px)}
+.drop{background:var(--em);color:var(--on);display:grid;gap:18px;align-content:start}
+#zone{border:2px dashed currentColor;border-radius:6px;padding:24px 18px;display:grid;gap:12px;justify-items:start}
+#zone.over{background:var(--bg);color:var(--ink)}
+#zone button{background:#04140d;color:#fff;border-color:#04140d;font-weight:700;padding-inline:22px}
+.sum{background:var(--pink);display:grid;gap:14px;align-content:start}
+.big{font-size:clamp(44px,6.4vw,76px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.sum dl{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.sum dt{font-size:14px}.sum dd{margin:0;font-size:22px;font-weight:800}
+#dl{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700;min-height:50px}
+@media(max-width:680px){.top{grid-template-columns:minmax(0,1fr)}}
+</style>
+<main>
+<div class="top">
+ <section class="drop"><h1>수율표 변환기</h1>
+  <p>양식이 달라도 공정명, 불량명, 불량 수량을 찾아 하나의 수율표로 정리합니다.</p>
+  <div id="zone"><b>엑셀 파일을 여기에 끌어다 놓으세요</b><button id="pick" type="button">파일 선택</button>
+   <span style="font-size:14px">xlsx, xls, csv. 엑셀에서 복사한 표는 이 화면에서 Ctrl+V로 붙여 넣어도 됩니다.</span></div>
+  <input id="file" type="file" accept=".xlsx,.xlsm,.xls,.csv" hidden>
+  <p style="font-size:14px">파일은 이 브라우저 안에서만 처리되며 서버로 전송되지 않습니다.</p></section>
+ <section class="sum" aria-live="polite"><p id="src"></p><div><div>총 수율</div><div class="big" id="ty">–</div></div>
+  <dl><div><dt>첫 투입</dt><dd id="ti">–</dd></div><div><dt>총 불량</dt><dd id="tn">–</dd></div><div><dt>불량률</dt><dd id="tr">–</dd></div></dl>
+  <button id="dl" type="button">엑셀로 다운로드</button><p id="msg" class="mut" role="status"></p></section>
+</div>
+<style>
+.w{padding:clamp(24px,3vw,40px) max(3.4vw,16px)}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:end;padding-bottom:18px;border-bottom:2px solid var(--ink)}
+.bar label{display:grid;gap:4px;font-size:14px;flex:1 1 170px}.bar label.ck{display:flex;align-items:center;gap:8px;flex:0 0 auto;min-height:44px}
+.bar select{width:100%}
+#warn{margin:16px 0 0;padding:0;list-style:none;display:grid;gap:4px}
+.cols{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:36px;padding-top:26px}
+.p{padding:16px 0;border-bottom:1px solid var(--line)}
+.ph{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(4,minmax(0,1fr)) 44px;gap:8px;align-items:end}
+.ph label,.ph div{font-size:13px;color:var(--mut)}.ph b,.ph input{display:block;color:var(--ink);font-size:16px}.ph b{min-height:40px;line-height:40px}
+.ph .nm{font-weight:700}.x{border:0;background:none;padding:0;width:44px;font-size:20px;color:var(--mut)}
+.ds{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:4px 18px;margin-top:10px}
+.d{display:grid;grid-template-columns:minmax(0,1fr) 72px 44px;gap:6px;align-items:center}
+.add{border:0;background:none;padding:0;text-decoration:underline;font-size:14px}
+.r{display:grid;grid-template-columns:28px minmax(0,1fr) 52px 66px;gap:8px;padding:7px 0 2px;overflow-wrap:anywhere}
+.r i{grid-column:2/-1;height:8px;background:var(--em);min-width:2px}.r:first-child i{background:var(--bad)}
+@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.ph{grid-template-columns:repeat(4,minmax(0,1fr))}.ph label:first-child{grid-column:1/4}.ph .x{grid-column:4;grid-row:1;justify-self:end}}
+</style>
+<div class="w">
+ <div class="bar">
+  <label>시트<select id="sheet"></select></label><label>인식한 표<select id="how"></select></label><label>차수<select id="run"></select></label>
+  <label class="ck"><input id="zero" type="checkbox">0건 불량도 표시</label><button id="undo" type="button" disabled>되돌리기</button></div>
+ <ul id="warn"></ul>
+ <div class="cols">
+  <section><h2>공정별 인식 결과</h2><p class="mut">잘못 읽힌 이름과 숫자는 바로 고칠 수 있습니다. 숫자 칸에 마우스를 올리면 원본 셀 위치가 보입니다.</p><div id="ps"></div><p style="padding-top:12px"><button id="addp" type="button">공정 추가</button></p></section>
+  <section><h2>불량 순위</h2><p class="mut">같은 이름의 불량은 공정에 관계없이 합산합니다. 불량률은 첫 공정 투입 기준입니다.</p><div id="rk" style="padding-top:10px"></div></section>
+ </div>
+</div></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script id="engine">
+/* 수율표 인식 엔진: 셀 위치가 아니라 낱말과 표 모양으로 공정·불량명·수량을 찾는다.
+   parseSheet(ws, 시트이름) → [{how, runs:[차수], procs:[{name, input, output:[차수별], defects:[{name, q:[차수별], at:[셀주소]}]}]}] */
+const Y = (() => {
+  const s = v => v == null ? '' : String(v).replace(/\s+/g, ' ').trim();
+  const k = v => s(v).toLowerCase().normalize('NFC').replace(/[\s'’`"._\-:：()\[\]#*]/g, '');
+  const set = t => new Set(t.split('|').map(k));
+  const W = {
+    qty: set("Q'ty|qty|quantity|수량|개수|갯수|불량수|불량수량|불량갯수|불량개수|ng q'ty|ng qty|ng수|ng수량|count|ea|số lượng|sl|số lượng ng|số lượng lỗi|sl ng|발생수|발생수량|건수|数量"),
+    rate: set("rate|ng rate|불량률|불량율|비율|점유율|%|ppm|tỷ lệ|tỉ lệ|tỷ lệ ng|ratio|누적|누적률|누적 점유율|수율|yield|rate ok|不良率"),
+    proc: set("공정|공정명|공정이름|process|process name|công đoạn|station|step|검사공정|공정구분|operation|工序"),
+    def: set("불량명|불량|불량항목|불량유형|불량내용|불량모드|불량 이름|불량현상|항목|defect|defect name|defect mode|ng name|ng item|ng mode|ng|ng type|item|lỗi|tên lỗi|loại lỗi|hạng mục|hạng mục lỗi|failure|fail item|不良名"),
+    input: set("input|input qty|in|in q'ty|in qty|투입|투입수|투입수량|투입량|검사수|검사수량|đầu vào|số lượng đầu vào|total input|投入"),
+    output: set("output|output qty|out|out q'ty|out qty|양품|양품수|양품수량|합격|합격수|ok|ok q'ty|ok qty|good|pass|đầu ra|số lượng ok|良品"),
+    total: set("total|합계|총계|계|소계|sum|tổng|tổng cộng|total ng|ng total|ng합계|불량합계|총불량|총불량수|불량계|total yield|grand total|subtotal|yield|수율|총수율|total qty|tổng ng"),
+    skip: set("waiting|대기|setup|rank|순위|no|번호|비고|note|remark|구분|lot|lot no|date|일자|날짜|máy|설비|ca|ngày|type|dbd|input dbd|모델|model|stt")
+  };
+  const is = (w, v) => { const q = k(v); return q !== '' && W[w].has(q); };
+  const PW = /focus|final|calib|^cal$|^val$|valid|checksum|^eol|^evi|oqc|iqc|aoi|pdaf|test|검사|공정|외관|조립|출하|assy|^pnp|^dbd|^wbd|^sgl|bonding|packing|초점|교정|검증/i;
+  const num = v => {
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    const t = s(v).replace(/,/g, '').replace(/\s*(ea|개|건|pcs)$/i, '');
+    return /^-?\d+(\.\d+)?$/.test(t) ? +t : null;
+  };
+  const cnt = v => { const n = num(v); return n != null && n >= 0 && Number.isInteger(n) ? n : null; };
+  const txt = v => { const t = s(v); return t !== '' && num(v) == null && !/^[\d.,]+\s*%$/.test(t) && !/^#/.test(t) && !/^[-–—]+$/.test(t); };
+  const clean = v => s(v).replace(/^\d+\s*\.\s*(?=\D)/, '');           // "21. Start_Stream" → "Start_Stream"
+  const procName = v => clean(v).replace(/^(data|공정명?|process|công đoạn)\s*[:：]?\s+/i, '').replace(/^(공정명?|process)[:：]\s*/i, '');
+  const col = c => { let t = ''; for (c++; c; c = (c - 1) / 26 | 0) t = String.fromCharCode(65 + (c - 1) % 26) + t; return t; };
+  const adr = (r, c) => col(c) + (r + 1);
+
+  function grid(ws) {
+    const G = { V: [], F: [], M: {}, R: 0, C: 0, hid: new Set() };
+    if (!ws || !ws['!ref']) return G;
+    const e = XLSX.utils.decode_range(ws['!ref']);
+    let R = 0, C = 0;
+    for (const a in ws) if (a[0] !== '!' && ws[a].v != null && s(ws[a].v) !== '') {
+      const p = XLSX.utils.decode_cell(a); (G.V[p.r] ??= [])[p.c] = ws[a].t === 'e' ? null : ws[a].v;
+      R = Math.max(R, p.r + 1); C = Math.max(C, p.c + 1);
+    }
+    G.R = Math.min(R, 5000); G.C = Math.min(C, 400);
+    for (let r = 0; r < G.R; r++) { G.V[r] ??= []; G.F[r] = G.V[r].slice(); }
+    for (const m of ws['!merges'] || []) for (let r = m.s.r; r <= Math.min(m.e.r, G.R - 1); r++) for (let c = m.s.c; c <= Math.min(m.e.c, G.C - 1); c++) {
+      G.F[r][c] = G.V[m.s.r]?.[m.s.c]; G.M[r + ',' + c] = m;
+    }
+    return G;
+  }
+  const mkP = (name, n) => ({ name, input: null, output: Array(n).fill(null), defects: [] });
+  const addD = (p, name, i, n, q, at) => {
+    if (q == null && !name) return;
+    let d = p.defects.find(x => k(x.name) === k(name));
+    if (!d) p.defects.push(d = { name, q: Array(n).fill(0), at: Array(n).fill('') });
+    if (q) { d.q[i] += q; d.at[i] = d.at[i] ? d.at[i] + '+' + at : at; }
+  };
+
+  /* A. 세로 블록형: 공정마다 Input/Yield 행이 있고 아래로 불량명, 옆으로 Test/Retest */
+  function vertical(G) {
+    const { V, F } = G, ys = [];
+    for (let r = 0; r < G.R; r++) for (let c = 0; c < G.C; c++)
+      if ((is('rate', V[r][c]) || is('output', V[r][c])) && /yield|수율|output|양품|ok/i.test(s(V[r][c])) && is('qty', F[r][c + 1]) && V[r + 1] && !txt(V[r + 1][c]) && num(V[r + 1][c]) == null && cnt(V[r + 1][c + 1]) != null)
+        ys.push([r, c]);
+    if (!ys.length) return null;
+    const c = ys[0][1], Ys = ys.filter(y => y[1] === c).map(y => y[0]);
+    const cols = []; for (let x = c + 1; x < G.C && (is('qty', F[Ys[0]][x]) || is('rate', F[Ys[0]][x])); x++) if (is('qty', V[Ys[0]][x])) cols.push(x);
+    const runs = cols.map((x, i) => s(F[Ys[0] - 1]?.[x]) || `${i + 1}차`), n = runs.length, procs = [];
+    Ys.forEach((y, i) => {
+      let name = '', pr = y;
+      for (let r = y; r >= Math.max(0, y - 3) && !name; r--) for (let x = c - 1; x >= 0; x--) if (txt(F[r][x])) { name = s(F[r][x]); pr = r; break; }
+      const p = mkP(procName(name) || `공정 ${i + 1}`, n);
+      for (let r = y - 1; r >= Math.max(0, y - 3) && p.input == null; r--) if (!txt(V[r][c]) || is('input', V[r][c])) for (const x of cols) if (cnt(V[r][x]) != null) { p.input = cnt(V[r][x]); break; }
+      cols.forEach((x, j) => p.output[j] = cnt(V[y + 1][x]));
+      const m = G.M[pr + ',' + (c - 1)];
+      let end = i + 1 < Ys.length ? Ys[i + 1] - 2 : G.R; if (m && m.e.r > y) end = Math.min(end, m.e.r + 1);
+      for (let r = y + 2; r < end; r++) {
+        if (r > y + 2 && !(m && r <= m.e.r) && c && txt(V[r][c - 1])) break;
+        const t = V[r][c]; if (!txt(t) || is('input', t) || is('total', t)) continue;
+        cols.forEach((x, j) => addD(p, clean(t), j, n, cnt(V[r][x]), adr(r, x)));
+      }
+      procs.push(p);
+    });
+    return { how: '세로 블록형 (공정별 Yield 표)', runs, procs };
+  }
+
+  /* B. 가로 블록형: 불량명이 머리글로 옆으로 놓이고 그 아래 Q'ty/Rate */
+  function horizontal(G, sheet) {
+    const { V, F } = G, procs = [];
+    for (let h = 1; h < G.R - 1; h++) {
+      const q = []; for (let c = 0; c < G.C; c++) if (is('qty', V[h][c])) q.push(c);
+      // 불량명 머리글이 있는 Q'ty 열만 (Test/Retest 차수 머리글은 제외)
+      const segs = []; for (const c of q) { const g = segs.at(-1); g && c - g.at(-1) <= 3 ? g.push(c) : segs.push([c]); }
+      for (const g of segs) {
+        const isRun = c => /^(re)?-?test\s*\d*$|^\d+차$/i.test(s(F[h - 1][c]));
+        const top = c => { const o = []; for (let r = h - 1; r >= Math.max(0, h - 4); r--) { const t = F[r][c]; if (txt(t) && s(t) !== o.at(-1)) o.push(s(t)); else if (!txt(t) && o.length) break; } return o; };
+        const ds = g.filter(c => { const t = top(c); return t.length && !isRun(c) && !t.some(u => /^(re)?-?test\s*\d*$/i.test(u) || is('proc', u)) && !is('output', t[0]) && !is('total', t[0]) && !is('input', t[0]) && !is('skip', t[0]); });
+        if (ds.length < 2) continue;
+        // 블록 왼쪽 끝과 투입·양품 열
+        let L = g[0]; while (L > 0 && (txt(F[h][L - 1]) || top(L - 1).length)) L--;
+        const heads = c => [s(F[h][c]), ...top(c)];
+        const lab = []; for (let c = L; c < ds[0]; c++) lab.push(c);
+        const outs = lab.filter(c => heads(c).some(t => is('output', t)) && !is('rate', F[h][c]));
+        const pc = lab.find(c => heads(c).some(t => is('proc', t)));
+        let ic = lab.find(c => heads(c).some(t => is('input', t)));
+        if (ic == null && outs.length) ic = outs[0] - 1 >= L ? outs[0] - 1 : undefined;
+        if (ic == null) ic = lab.filter(c => c !== pc && !outs.includes(c) && cnt(V[h + 1]?.[c]) != null).at(-1);
+        const rows = []; for (let r = h + 1; r < G.R; r++) { const cs = [...lab, ...ds]; if (!cs.some(c => s(V[r][c]) !== '')) break; if (ds.some(c => is('qty', V[r][c])) || ds.some(c => txt(V[r][c]))) break; rows.push(r); }
+        if (!rows.length) continue;
+        const lbl = r => lab.map(c => V[r][c]).find(txt), tot = rows.filter(r => is('total', lbl(r)));
+        const fill = (p, rs) => {
+          const sum = c => { let a = null; for (const r of rs) { const v = cnt(V[r][c]); if (v != null) a = (a || 0) + v; } return a; };
+          if (ic != null) p.input = sum(ic); if (outs.length) { const o = outs.map(sum).filter(v => v != null); if (o.length) p.output[0] = o.reduce((a, b) => a + b, 0); }
+          for (const c of ds) addD(p, clean(top(c)[0]), 0, 1, sum(c), adr(rs[0], c) + (rs.length > 1 ? '~' + adr(rs.at(-1), c) : ''));
+          procs.push(p);
+        };
+        if (pc != null) { for (const r of rows) if (txt(F[r][pc]) && !is('total', F[r][pc])) fill(mkP(procName(F[r][pc]), 1), [r]); continue; }
+        let name = '';
+        for (let r = h - 1; r >= Math.max(0, h - 6) && !name; r--) for (let c = L; c < ds[0]; c++) if (/^\d+\s*\.\s*data\b/i.test(s(V[r][c]))) name = V[r][c];
+        if (!name && ic != null) name = heads(ic).find(t => txt(t) && !is('input', t) && !is('skip', t) && !is('qty', t)) || '';
+        if (!name) name = title(G, h - 1, L) || sheet;
+        fill(mkP(procName(name), 1), tot.length ? [tot.at(-1)] : rows);
+      }
+    }
+    return procs.length ? { how: '가로 블록형 (불량명이 머리글)', runs: ['수량'], procs } : null;
+  }
+  function title(G, r0, c0) {   // 표 위쪽의 제목
+    for (let r = r0 - 1; r >= Math.max(0, r0 - 4); r--) for (let c = c0; c < Math.min(G.C, c0 + 4); c++) {
+      const t = G.V[r][c]; if (txt(t) && !['qty', 'rate', 'input', 'output', 'total', 'skip', 'proc', 'def'].some(w => is(w, t)) && num(G.V[r][c + 1]) == null) return s(is('proc', t) ? G.V[r][c + 1] : t);
+      if (is('proc', t) && txt(G.V[r][c + 1])) return s(G.V[r][c + 1]);
+    }
+    return '';
+  }
+
+  /* C. 목록형: 공정 | 불량명 | 수량 (열 순서 무관, 공정 칸은 병합·빈칸 허용) */
+  function list(G, sheet) {
+    const { V, F } = G; let runs = null; const procs = [];
+    const get = nm => { let p = procs.find(x => k(x.name) === k(nm)); if (!p) procs.push(p = mkP(nm, runs.length)); return p; };
+    const bad = c => ['rate', 'input', 'output', 'total', 'skip', 'proc', 'def'].some(w => is(w, c));
+    for (let h = 0; h < G.R - 1; h++) {
+      const H = c => V[h][c], cs = [...Array(G.C).keys()];
+      const dc = cs.find(c => is('def', H(c))); if (dc == null) continue;
+      const pc = cs.find(c => is('proc', H(c)) && Math.abs(c - dc) < 6), ic = cs.find(c => is('input', H(c))), oc = cs.find(c => is('output', H(c)));
+      let h1 = h; if (V[h + 1] && !txt(V[h + 1][dc]) && cs.some(c => c > dc && is('qty', V[h + 1][c]))) h1 = h + 1;   // 2단 머리글
+      let qs = cs.filter(c => c !== dc && c !== pc && Math.abs(c - dc) < 30 && is('qty', V[h1][c]));
+      let nm = qs.map((c, i) => { const u = h1 > h ? F[h][c] : F[h - 1]?.[c]; return qs.length > 1 ? s(u) || `${i + 1}차` : (h1 > h && s(u)) || '수량'; });
+      if (!qs.length) { qs = cs.filter(c => c > dc && txt(H(c)) && !bad(H(c)) && cnt(V[h + 1][c]) != null); nm = qs.map(c => s(H(c))); if (pc == null && qs.length > 1 && !nm.every(t => /test|차|검사|lot|\d/i.test(t) && !/final|oqc/i.test(t))) continue; }
+      if (!qs.length) continue;
+      if (!runs) runs = nm; if (runs.length !== qs.length) { if (procs.length) continue; runs = nm; }
+      let cur = pc == null ? procName(title(G, h, Math.min(dc, qs[0])) || sheet) : '', gap = 0, r = h1 + 1;
+      const near = { input: null, output: null };
+      if (pc == null) for (let u = h - 1; u >= Math.max(0, h - 4); u--) for (const c of cs) for (const w of ['input', 'output']) if (is(w, V[u][c])) near[w] ??= cnt(V[u][c + 1]);
+      for (; r < G.R && gap < 2; r++) {
+        if (is('def', V[r][dc])) break;
+        if (pc != null && txt(F[r][pc])) { if (is('total', F[r][pc])) { cur = ''; continue; } cur = procName(F[r][pc]); }
+        const t = F[r][dc], any = qs.some(c => cnt(V[r][c]) != null);
+        if (!txt(t)) { if (cs.every(c => s(V[r][c]) === '')) gap++; if (cur && pc != null) { const p = get(cur); if (ic != null) p.input ??= cnt(V[r][ic]); if (oc != null) p.output[0] ??= cnt(V[r][oc]); } continue; }
+        gap = 0; if (!cur) continue;
+        const p = get(cur);
+        if (is('input', t)) { p.input ??= cnt(V[r][qs[0]]); continue; }
+        if (is('output', t)) { qs.forEach((c, i) => p.output[i] ??= cnt(V[r][c])); continue; }
+        if (ic != null) p.input ??= cnt(V[r][ic]); if (oc != null) p.output[0] ??= cnt(V[r][oc]);
+        if (is('total', t) || is('qty', t)) continue;
+        if (!any && qs.some(c => txt(V[r][c]))) break;
+        if (!any && pc == null) continue;
+        qs.forEach((c, i) => addD(p, clean(t), i, runs.length, cnt(V[r][c]), adr(r, c)));
+        if (near.input != null) p.input ??= near.input; if (near.output != null) p.output[0] ??= near.output;
+      }
+      h = r - 1;
+    }
+    return procs.length ? { how: '목록형 (공정·불량명·수량 열)', runs, procs } : null;
+  }
+
+  /* D. 교차표: 공정과 불량명이 행과 열에 하나씩 */
+  function matrix(G) {
+    const { V, F } = G; let best = null;
+    for (let h = 0; h < Math.min(G.R - 2, 60); h++) for (let c0 = 0; c0 < Math.min(G.C - 2, 30); c0++) {
+      if (!txt(V[h + 1][c0])) continue;
+      const cs = []; for (let c = c0 + 1; c < G.C && (txt(V[h][c]) || s(F[h][c]) === s(V[h][c - 1]) && s(V[h][c-1])); c++) if (txt(V[h][c])) cs.push(c);
+      const rs = []; for (let r = h + 1; r < G.R && txt(V[r][c0]); r++) rs.push(r);
+      if (cs.length < 2 || rs.length < 2 || cs.some(c => is('qty', V[h][c]) || is('def', V[h][c]))) continue;
+      const hits = cs.reduce((a, c) => a + rs.filter(r => cnt(V[r][c]) != null).length, 0);
+      const texts = cs.reduce((a, c) => a + rs.filter(r => txt(V[r][c])).length, 0);
+      if (hits < 3 || texts > hits / 4) continue;
+      if (!best || hits > best.hits) best = { h, c0, cs, rs, hits };
+    }
+    if (!best) return null;
+    const { h, c0, cs, rs } = best, ch = cs.map(c => V[h][c]), rh = rs.map(r => V[r][c0]), corner = V[h][c0];
+    const pw = a => a.filter(t => PW.test(procName(t))).length / a.length, sp = a => a.some(t => is('input', t) || is('output', t));
+    let rowProc = is('proc', corner) ? true : is('def', corner) ? false : sp(ch) ? true : sp(rh) ? false : pw(rh) >= pw(ch);
+    const A = rowProc ? rs : cs, B = rowProc ? cs : rs, at = (a, b) => rowProc ? [a, b] : [b, a], an = rowProc ? r => V[r][c0] : c => V[h][c], bn = rowProc ? c => V[h][c] : r => V[r][c0], procs = [];
+    for (const a of A) {
+      if (is('total', an(a)) || is('rate', an(a)) || is('skip', an(a))) continue;
+      const p = mkP(procName(an(a)), 1);
+      for (const b of B) {
+        const [r, c] = at(a, b), v = cnt(V[r][c]), t = bn(b);
+        if (is('input', t)) p.input = v; else if (is('output', t)) p.output[0] = v; else if (is('total', t) || is('rate', t) || is('skip', t) || /율$|rate$|%$/i.test(s(t))) continue;
+        else addD(p, clean(t), 0, 1, v, adr(r, c));
+      }
+      procs.push(p);
+    }
+    return procs.length ? { how: '교차표 (공정 × 불량명)', runs: ['수량'], procs } : null;
+  }
+
+  /* E. 머리글이 없을 때: 글자 옆에 정수가 있으면 불량명과 수량으로 본다 */
+  function loose(G, sheet) {
+    const { V, F } = G, procs = []; let cur = null;
+    const get = nm => { let p = procs.find(x => k(x.name) === k(nm)); if (!p) procs.push(p = mkP(nm, 1)); return p; };
+    for (let r = 0; r < G.R; r++) {
+      const cs = [...Array(G.C).keys()].filter(c => s(V[r][c]) !== ''), ts = cs.filter(c => txt(V[r][c])), ns = cs.filter(c => cnt(V[r][c]) != null);
+      if (ts.length === 1 && !ns.length) { const t = V[r][ts[0]]; if (!['rate', 'total', 'skip', 'qty', 'def'].some(w => is(w, t))) cur = procName(t); continue; }
+      if (!ts.length || !ns.length) continue;
+      const nc = ns.find(c => c > ts[0]); if (nc == null) continue;
+      const lf = ts.filter(c => c < nc), t = V[r][lf.at(-1)], q = cnt(V[r][nc]);
+      if (lf.length > 1) cur = procName(V[r][lf.at(-2)]);
+      if (is('skip', t) || is('total', t) || is('rate', t)) continue;
+      const p = get(cur || sheet);
+      if (is('input', t)) p.input ??= q; else if (is('output', t)) p.output[0] ??= q; else addD(p, clean(t), 0, 1, q, adr(r, nc));
+    }
+    const ok = procs.filter(p => p.defects.length);
+    return ok.length ? { how: '추정 (머리글 없음, 확인 필요)', runs: ['수량'], procs: ok, weak: true } : null;
+  }
+  function parseSheet(ws, sheet) {
+    const G = grid(ws), out = [];
+    for (const f of [vertical, horizontal, list, matrix, loose]) { let x = null; try { x = f(G, sheet); } catch (e) { console.warn(f.name, e); } if (x && x.procs.some(p => p.defects.length)) out.push(x); }
+    const good = out.filter((x, i) => !i || x.procs.some(p => p.defects.some(d => d.q.some(Boolean))));
+    return good.length > 1 ? good.filter(x => !x.weak) : good;
+  }
+  return { parseSheet, key: k, clean, num, cnt };
+})();
+
+</script>
+<script>
+{
+const $ = i => document.getElementById(i), esc = t => String(t ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const f = n => n == null ? '–' : n.toLocaleString('ko-KR'), pct = v => v == null || !isFinite(v) ? '–' : (v * 100).toFixed(2) + '%';
+let S = { file: '', sheets: [], si: 0, hi: 0, ri: 0, zero: false, procs: [], sample: false }, wb = null, hist = [];
+const push = () => { hist.push(JSON.stringify(S.procs)); if (hist.length > 60) hist.shift(); $('undo').disabled = false; };
+
+function calc(ps = S.procs) {
+  let prev = null; const rows = ps.map(p => {
+    const input = p.input ?? prev, ng = p.defects.reduce((a, d) => a + (d.q || 0), 0), out = input == null ? null : input - ng;
+    const r = { p, input, casc: p.input == null && prev != null, ng, out, prev }; prev = out; return r; });
+  const m = new Map(); ps.forEach((p, pi) => p.defects.forEach((d, di) => { if (!d.q) return; const k = Y.key(d.name), e = m.get(k) || { name: d.name, q: 0, refs: [] }; e.q += d.q; e.refs.push([pi, d]); m.set(k, e); }));
+  const rank = [...m.values()].sort((a, b) => b.q - a.q), ng = rows.reduce((a, r) => a + r.ng, 0), first = rows[0]?.input ?? null;
+  return { rows, rank, ng, first, yield: first ? 1 - ng / first : null };
+}
+function warnings(c) {
+  const w = [], cand = S.sheets[S.si]?.cands[S.hi];
+  if (!S.procs.length) return ['공정과 불량 수량을 찾지 못했습니다. 다른 시트를 고르거나 [공정 추가]로 직접 입력하세요.'];
+  if (cand?.weak) w.push('머리글을 찾지 못해 추정으로 읽었습니다. 공정명과 수량을 꼭 확인하세요.');
+  if (c.first == null) w.push('첫 공정의 투입 수량이 원본에 없습니다. 입력하면 수율이 계산됩니다.');
+  for (const r of c.rows) {
+    if (r.input != null && r.ng > r.input) w.push(`${r.p.name}: 불량 ${f(r.ng)}개가 투입 ${f(r.input)}개보다 많습니다.`);
+    else if (r.p.stated != null && r.out != null && r.p.stated !== r.out) w.push(`${r.p.name}: 원본 양품은 ${f(r.p.stated)}개인데 계산값은 ${f(r.out)}개입니다.`);
+    if (r.p.input != null && r.prev != null && r.p.input !== r.prev) w.push(`${r.p.name}: 투입 ${f(r.p.input)}개가 앞 공정 양품 ${f(r.prev)}개와 다릅니다. 대기나 중간 차수 데이터일 수 있습니다.`);
+  }
+  return w;
+}
+function totals() {
+  const c = calc(); $('ty').textContent = pct(c.yield); $('ti').textContent = f(c.first); $('tn').textContent = f(c.ng); $('tr').textContent = c.first ? pct(c.ng / c.first) : '–';
+  $('src').textContent = S.sample ? '예시 데이터입니다. 파일을 올리면 바뀝니다.' : S.file;
+  const w = warnings(c); $('warn').innerHTML = w.length ? w.map(t => `<li class="bad">${esc(t)}</li>`).join('') : '<li>점검 완료: 투입, 불량, 양품 수량이 서로 맞습니다.</li>';
+  if (!w.length && S.procs.every(p => p.stated == null)) $('warn').innerHTML = '<li>원본에 양품 수량이 없어 대조하지 못했습니다. 공정과 수량을 눈으로 확인하세요.</li>';
+  c.rows.forEach((r, i) => { const e = $('p' + i); if (!e) return; e.querySelector('.ng').textContent = f(r.ng); e.querySelector('.out').textContent = f(r.out); e.querySelector('.yl').textContent = r.input ? pct(r.out / r.input) : '–'; const n = $('in' + i); n.placeholder = r.casc ? f(r.input) : ''; });
+  const mx = c.rank[0]?.q || 1; $('rk').innerHTML = c.rank.map((x, i) => `<div class="r"><b>${i + 1}</b><span>${esc(x.name)}</span><span class="n">${f(x.q)}</span><span class="n">${c.first ? pct(x.q / c.first) : '–'}</span><i style="width:${x.q / mx * 100}%"></i></div>`).join('') || '<p>불량이 없습니다.</p>';
+  $('dl').disabled = !S.procs.length;
+  return c;
+}
+function draw() {
+  $('ps').innerHTML = S.procs.map((p, i) => `<div class="p" id="p${i}"><div class="ph"><label>공정명<input class="nm" id="nm${i}" data-p="${i}" data-k="name" value="${esc(p.name)}"></label>
+   <label>투입<input class="n" id="in${i}" inputmode="numeric" data-p="${i}" data-k="input" value="${p.input ?? ''}"></label><div class="n">불량<b class="ng"></b></div><div class="n">양품<b class="out"></b></div><div class="n">수율<b class="yl"></b></div>
+   <button class="x" type="button" data-del="${i}" aria-label="${esc(p.name)} 공정 삭제">×</button></div><div class="ds">` +
+   p.defects.map((d, j) => S.zero || d.q || d.fresh ? `<div class="d"><input id="d${i}-${j}" data-p="${i}" data-d="${j}" data-k="name" aria-label="불량명" value="${esc(d.name)}"><input class="n" id="q${i}-${j}" inputmode="numeric" data-p="${i}" data-d="${j}" data-k="q" aria-label="수량" title="${d.at ? '원본 셀 ' + esc(d.at) : '직접 입력'}" value="${d.q}"><button class="x" type="button" data-del="${i}" data-dd="${j}" aria-label="${esc(d.name)} 삭제">×</button></div>` : '').join('') +
+   `</div><button class="add" type="button" data-add="${i}">불량 추가</button></div>`).join('');
+  $('zero').checked = S.zero; totals();
+}
+function opts() {
+  const o = (el, a, v) => { el.innerHTML = a.map((t, i) => `<option value="${i}">${esc(t)}</option>`).join(''); el.value = v; el.disabled = a.length < 2; };
+  o($('sheet'), S.sheets.map(x => x.name + (x.cands.length ? '' : ' (표 없음)')), S.si);
+  const c = S.sheets[S.si]?.cands || []; o($('how'), c.length ? c.map(x => x.how) : ['인식된 표 없음'], c.length ? S.hi : 0); o($('run'), c[S.hi]?.runs || ['–'], S.ri);
+}
+function load() {
+  const c = S.sheets[S.si]?.cands[S.hi]; hist = []; $('undo').disabled = true;
+  S.procs = c ? c.procs.map(p => ({ name: p.name, input: p.input, stated: p.output[S.ri] ?? null, defects: p.defects.map(d => ({ name: d.name, q: d.q[S.ri] || 0, at: d.at[S.ri] })) })) : [];
+  opts(); draw();
+}
+const last = () => (S.sheets[S.si]?.cands[S.hi]?.runs.length || 1) - 1;
+function open(book, name, sample = false) {
+  const hid = (book.Workbook?.Sheets || []).map(x => x.Hidden);
+  const list = book.SheetNames.map((n, i) => ({ name: n, hidden: !!hid[i], cands: Y.parseSheet(book.Sheets[n], n) }));
+  // 보이는 시트 중 투입-불량=양품이 가장 많이 맞는 시트를 먼저 연다
+  const score = x => { const c = x.cands[0]; if (!c) return -1; const j = c.runs.length - 1; return (x.hidden ? 0 : 1000) + (c.weak ? 0 : 100) + c.procs.filter(p => p.input != null && p.output[j] != null && p.input - p.defects.reduce((a, d) => a + d.q[j], 0) === p.output[j]).length * 5 + Math.min(c.procs.length, 4); };
+  S = { ...S, file: name, sample, sheets: list, hi: 0 };
+  S.si = list.reduce((b, x, i) => score(x) > score(list[b]) ? i : b, 0); S.ri = last(); load();
+}
+async function read(file) {
+  if (!file) return; $('msg').textContent = '읽는 중입니다…'; await new Promise(r => setTimeout(r, 30));
+  try { const b = new Uint8Array(await file.arrayBuffer());
+    let o = { type: 'array' }, d = b; if (/\.csv$/i.test(file.name)) { try { d = new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { d = new TextDecoder('euc-kr').decode(b); } o = { type: 'string' }; }
+    open(XLSX.read(d, o), file.name); $('msg').textContent = ''; }
+  catch (e) { console.error(e); $('msg').textContent = /password|encrypt/i.test(e.message) ? '암호가 걸린 파일입니다. 암호를 해제한 뒤 다시 올려 주세요.' : '파일을 읽지 못했습니다. 엑셀에서 xlsx로 다시 저장한 뒤 올려 주세요.'; }
+}
+/* 엑셀 내보내기: 정상 Lot 수율 정리 양식과 같은 가로 블록 + 오른쪽 순위표 */
+async function build() {
+  const c = calc(), B = new ExcelJS.Workbook(), w = B.addWorksheet('수율 정리', { views: [{ showGridLines: false }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+  const shown = c.rows.map(r => r.p.defects.filter(d => S.zero || d.q)), n = Math.max(6, ...shown.map(a => a.length)), T = 6 + 2 * n, K = T + 3;
+  const L = i => w.getColumn(i).letter, th = { style: 'thin', color: { argb: 'FF000000' } }, bd = { top: th, left: th, bottom: th, right: th };
+  const put = (r, k, v, o = {}) => { const e = w.getCell(r, k); e.value = v; e.font = { name: '맑은 고딕', size: 11, bold: !!o.b }; e.alignment = { horizontal: 'center', vertical: 'middle', wrapText: !!o.wrap }; e.border = bd; if (o.h) e.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF2F2F2' } }; if (o.f) e.numFmt = o.f; return e; };
+  const mg = (r, k, r2, k2, v, o) => { for (let i = r; i <= r2; i++) for (let j = k; j <= k2; j++) put(i, j, null, o); w.mergeCells(r, k, r2, k2); w.getCell(r, k).value = v; };
+  const F = (formula, result) => ({ formula, result: result == null || !isFinite(result) ? '' : result }), div = (a, b) => `IFERROR(${a}/${b},"")`, pos = new Map(), H = { h: 1 }, P = { f: '0.00%' }, Q = { f: '#,##0' };
+  w.getCell(2, 3).value = `수율 정리 (${S.sample ? '예시 데이터' : S.file})`; w.getCell(2, 3).font = { name: '맑은 고딕', size: 14, bold: true };
+  c.rows.forEach((r, i) => {
+    const t = 4 + 5 * i, v = t + 3, inC = `C${v}`, tn = `${L(T)}${v}`;
+    mg(t, 3, t + 2, 3, r.p.name, { h: 1, b: 1, wrap: 1 }); mg(t, 4, t + 1, 5, 'Output', H); mg(t, 6, t, T - 1, 'NG', H); mg(t, T, t + 1, T + 1, 'Total NG', H);
+    put(t + 2, 4, "Q'ty", H); put(t + 2, 5, 'Yield', H); put(t + 2, T, "Q'ty", H); put(t + 2, T + 1, 'Rate', H);
+    put(v, 3, i && r.input === r.prev && r.input != null ? F(`D${v - 5}`, r.input) : r.input, Q); put(v, 4, F(`IF(${inC}="","",${inC}-${tn})`, r.out), Q); put(v, 5, F(div(`D${v}`, inC), r.out / r.input), P);
+    let mxl = 0;
+    for (let j = 0; j < n; j++) { const d = shown[i][j], k = 6 + 2 * j, a = `${L(k)}${v}`; mg(t + 1, k, t + 1, k + 1, d ? d.name : '', { h: 1, wrap: 1 }); if (d) { pos.set(d, a); mxl = Math.max(mxl, d.name.length); }
+      put(t + 2, k, "Q'ty", H); put(t + 2, k + 1, 'Rate', H); put(v, k, d ? d.q : null, Q); put(v, k + 1, d ? F(div(a, `$${inC}`), d.q / r.input) : null, P); }
+    if (mxl > 17) w.getRow(t + 1).height = 34;
+    const qs = Array.from({ length: n }, (_, j) => L(6 + 2 * j) + v).join(','); put(v, T, F(`SUM(${qs})`, r.ng), Q); put(v, T + 1, F(div(tn, inC), r.ng / r.input), P);
+  });
+  ['구분', '불량명', '수량', '불량률'].forEach((x, j) => put(4, K + j, x, { h: 1, b: 1 }));
+  c.rank.forEach((x, i) => { const r = 5 + i; put(r, K, 'W' + (i + 1)); put(r, K + 1, x.name); put(r, K + 2, F(x.refs.map(z => pos.get(z[1])).join('+'), x.q), Q); put(r, K + 3, F(div(`${L(K + 2)}${r}`, '$C$7'), x.q / c.first), P); });
+  const e = 5 + c.rank.length, qn = L(K + 2), rn = L(K + 3), any = c.rank.length;
+  mg(e, K, e, K + 1, 'Total NG', { b: 1 }); put(e, K + 2, any ? F(`SUM(${qn}5:${qn}${e - 1})`, c.ng) : 0, { b: 1, f: '#,##0' }); put(e, K + 3, F(div(qn + e, '$C$7'), c.ng / c.first), { b: 1, f: '0.00%' });
+  mg(e + 1, K, e + 1, K + 2, 'Total Yield', { b: 1 }); put(e + 1, K + 3, F(`IFERROR(1-${rn}${e},"")`, c.yield), { b: 1, f: '0.00%' });
+  w.getColumn(1).width = w.getColumn(2).width = 2; w.getColumn(3).width = 16; for (let j = 4; j <= T + 1; j++) w.getColumn(j).width = 9.5; w.getColumn(T + 2).width = 3; w.getColumn(K).width = 8; w.getColumn(K + 1).width = 30; w.getColumn(K + 2).width = 10; w.getColumn(K + 3).width = 11;
+  const l = B.addWorksheet('인식 내역', { views: [{ state: 'frozen', ySplit: 1 }] }); l.columns = [['공정', 24], ['불량명', 34], ['수량', 10], ['원본 셀', 18]].map(([header, width]) => ({ header, width }));
+  S.procs.forEach(p => p.defects.forEach(d => l.addRow([p.name, d.name, d.q, d.at || '직접 입력']))); l.eachRow((r, i) => r.eachCell(x => { x.font = { name: '맑은 고딕', size: 11, bold: i === 1 }; }));
+  return B.xlsx.writeBuffer();
+}
+window.__build = build;
+$('dl').onclick = async () => {
+  const d = new Date(), z = x => String(x).padStart(2, '0'), filename = `수율표_${S.file.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 40)}_${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}.xlsx`;
+  $('msg').textContent = '엑셀을 만드는 중입니다…';
+  try { const data = new Blob([await build()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    if (window.claude?.use) { const s = await window.claude.use('downloads'); if (!s) throw 0; await s.save({ filename, data }); }
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(data); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+    $('msg').textContent = `${filename} 파일을 저장했습니다.`; }
+  catch (e) { console.error(e); $('msg').textContent = '저장되지 않았습니다. 다시 눌러 저장을 허용해 주세요.'; }
+};
+$('pick').onclick = () => $('file').click(); $('file').onchange = e => { read(e.target.files[0]); e.target.value = ''; };
+addEventListener('dragover', e => { e.preventDefault(); $('zone').classList.add('over'); }); addEventListener('dragleave', e => { if (!e.relatedTarget) $('zone').classList.remove('over'); });
+addEventListener('drop', e => { e.preventDefault(); $('zone').classList.remove('over'); read(e.dataTransfer.files[0]); });
+addEventListener('paste', e => { const t = e.clipboardData.getData('text/plain'); if (e.clipboardData.files[0]) { if (/\.(xls[xm]?|csv)$/i.test(e.clipboardData.files[0].name)) { e.preventDefault(); read(e.clipboardData.files[0]); } return; } if (!t.includes('\t')) return; e.preventDefault(); open(XLSX.read(t, { type: 'string', FS: '\t' }), '붙여 넣은 표'); });
+$('sheet').onchange = e => { S.si = +e.target.value; S.hi = 0; S.ri = last(); load(); }; $('how').onchange = e => { S.hi = +e.target.value; S.ri = last(); load(); }; $('run').onchange = e => { S.ri = +e.target.value; load(); };
+$('zero').onchange = e => { S.zero = e.target.checked; draw(); };
+$('undo').onclick = () => { S.procs = JSON.parse(hist.pop()); $('undo').disabled = !hist.length; draw(); };
+$('ps').addEventListener('change', e => { const { p, d, k } = e.target.dataset; if (!k) return; push(); const o = d == null ? S.procs[p] : S.procs[p].defects[d];
+  if (k === 'name') o.name = e.target.value.trim() || '이름 없음'; else { const v = Y.cnt(e.target.value); o[k] = v ?? (k === 'q' ? 0 : null); e.target.value = o[k] ?? ''; } totals(); });
+$('ps').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; push(); const { del, dd, add } = b.dataset;
+  if (add != null) { S.procs[add].defects.push({ name: '새 불량', q: 0, at: '', fresh: true }); draw(); const i = $(`d${add}-${S.procs[add].defects.length - 1}`); i.focus(); i.select(); return; }
+  dd != null ? S.procs[del].defects.splice(dd, 1) : S.procs.splice(del, 1); draw(); });
+$('addp').onclick = () => { push(); S.procs.push({ name: '새 공정', input: null, stated: null, defects: [] }); draw(); $('nm' + (S.procs.length - 1)).select(); };
+
+const demo = () => { const b = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(b, XLSX.utils.aoa_to_sheet([
+  ['공정', '불량명', '투입', '양품', '수량'], ['Focusing', 'SFR', 1200, 1188, 9], [null, 'Chart Align', null, null, 3], ['Final Test', 'Shading', 1188, 1161, 15], [null, 'Optical Center', null, null, 8], [null, 'PTC', null, null, 4],
+  ['Calibration', 'Amplitude Error', 1161, 1147, 11], [null, 'IIC Fail', null, null, 3], ['EVI', 'Lens Scratch', 1147, 1140, 5], [null, 'NG Connector', null, null, 2]]), '예시'); open(b, '예시', true); };
+const start = d => { if (d?.procs && !d.sample) { S = d; opts(); draw(); } else demo(); };
+const h = window.claude?.hot; h?.snapshot?.(() => S); h?.ready ? h.ready(start) : start(h?.data);
+}
+</script></body></html>
